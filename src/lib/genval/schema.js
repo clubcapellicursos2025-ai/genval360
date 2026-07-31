@@ -15,13 +15,13 @@ export const UNKNOWN_BRAND = 'UNKNOWN'
 export const MAX_VENDOR = 26
 
 export const AGING_BUCKETS = [
-  { key: 'al_dia', label: 'Al día', min: null, max: 0, color: '#10b981', order: 0 },
-  { key: 'h30', label: 'H/30', min: 1, max: 30, color: '#34d399', order: 1 },
-  { key: '31_60', label: '31/60', min: 31, max: 60, color: '#fbbf24', order: 2 },
-  { key: '61_90', label: '61/90', min: 61, max: 90, color: '#f59e0b', order: 3 },
-  { key: '91_120', label: '91/120', min: 91, max: 120, color: '#fb923c', order: 4 },
-  { key: '120_150', label: '120/150', min: 121, max: 150, color: '#f43f5e', order: 5 },
-  { key: '150_mas', label: '+150', min: 151, max: null, color: '#e11d48', order: 6 },
+  { key: 'al_dia', label: 'Al día', min: null, max: 0, color: '#2E9E6F', order: 0 },
+  { key: 'h30', label: 'H/30', min: 1, max: 30, color: '#3ECF8E', order: 1 },
+  { key: '31_60', label: '31/60', min: 31, max: 60, color: '#C9A600', order: 2 },
+  { key: '61_90', label: '61/90', min: 61, max: 90, color: '#D97A06', order: 3 },
+  { key: '91_120', label: '91/120', min: 91, max: 120, color: '#D95F1E', order: 4 },
+  { key: '120_150', label: '120/150', min: 121, max: 150, color: '#CF3A54', order: 5 },
+  { key: '150_mas', label: '+150', min: 151, max: null, color: '#8E1F35', order: 6 },
 ]
 
 export const CRITICAL_BUCKET_KEYS = ['91_120', '120_150', '150_mas']
@@ -30,12 +30,29 @@ export const BUCKET_KEYS = AGING_BUCKETS.map((b) => b.key)
 
 export const CREDITOR_KEY = 'acreedor'
 
+export const CREDITOR_COLOR = '#9BAEA4'
+
 export const RISK_SEGMENTS = [
-  { key: 'al_dia', label: 'Clientes al día', color: '#10b981' },
-  { key: 'moroso_ocasional', label: 'Morosos ocasionales', color: '#f59e0b' },
-  { key: 'incobrable', label: 'Incobrables crónicos', color: '#f43f5e' },
-  { key: 'acreedor', label: 'Cuentas acreedoras (NC)', color: '#818cf8' },
+  { key: 'al_dia', label: 'Clientes al día', color: '#2E9E6F' },
+  { key: 'moroso_ocasional', label: 'Morosos ocasionales', color: '#D97A06' },
+  { key: 'incobrable', label: 'Incobrables crónicos', color: '#CF3A54' },
+  { key: 'acreedor', label: 'Cuentas acreedoras (NC)', color: '#9BAEA4' },
 ]
+
+export const BRAND_COLORS = [
+  '#21815F',
+  '#0EA5E9',
+  '#8B5CF6',
+  '#14B8A6',
+  '#D97A06',
+  '#94A3B8',
+]
+
+export const CHART_COLORS = {
+  emisiones: '#D97A06',
+  recuperos: '#2E9E6F',
+  saldoNeto: '#166A4E',
+}
 
 export const VENDOR_NAMES = [
   'VEND 1',

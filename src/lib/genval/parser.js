@@ -117,7 +117,17 @@ function parseComprobanteRow(line) {
   const saldo = parseArgAmount(dato4)
   const creditor = isPag || saldo < 0
 
-  const tail = (tailRaw || '').trim()
+  // Líneas con 4º monto: el recargo/interés extra cae pegado a la cola y
+  // rompería el parseo de TAIL. Lo separamos: saldo = importe - pagos + recargo.
+  let recargo = 0
+  let tail = (tailRaw || '').trim()
+  const firstSpace = tail.indexOf(' ')
+  const firstTok = (firstSpace >= 0 ? tail.slice(0, firstSpace) : tail).trim()
+  if (/^-?\(?[\d.,]+\)?$/.test(firstTok) && /[,()]/.test(firstTok)) {
+    recargo = parseArgAmount(firstTok)
+    tail = tail.slice(firstSpace).trim()
+  }
+
   const tm = tail.match(TAIL_RE)
   const ultpag = tm ? parseGenvalDate(tm[1] || '') : null
   const vendor = tm && tm[2] ? parseInt(tm[2], 10) : null
@@ -133,6 +143,7 @@ function parseComprobanteRow(line) {
     fecha: parseGenvalDate(fechaRaw),
     importe,
     pagos,
+    recargo,
     saldo,
     ultpag,
     vendor: vendor >= 1 && vendor <= 26 ? vendor : null,

@@ -10,6 +10,8 @@ import { AgingDonut } from '../components/charts/AgingDonut.jsx'
 import { VendorStackedBar } from '../components/charts/VendorStackedBar.jsx'
 import { vendorSummary, clientVendorMatrix } from '../lib/genval/relaciones.js'
 import { topDeudores, bucketize } from '../lib/genval/metrics.js'
+import { moraVentaOf } from '../lib/genval/age.js'
+import { CHART_COLORS } from '../lib/genval/schema.js'
 import { buildReporteVendedoresPdf } from '../lib/pdf.js'
 import { fmtMoney, fmtCompact, fmtInt, fmtDate, cls } from '../lib/format.js'
 
@@ -38,7 +40,7 @@ function VendTooltip({ active, payload, label }) {
 }
 
 function exportCsv(rows, scopeLabel) {
-  const lines = ['"VEND";"CPBT";"CLIENTE";"NRO";"LOCALIDAD";"FECHA";"VENCIMIENTO";"IMPORTE";"PAGOS";"SALDO";"MORA";"MARCA"']
+  const lines = ['"VEND";"CPBT";"CLIENTE";"NRO";"LOCALIDAD";"FECHA";"VENCIMIENTO";"IMPORTE";"PAGOS";"SALDO";"MORA_VTO";"MORA_VENTA";"ULTPAG";"MARCA"']
   for (const r of rows) {
     lines.push(
       [
@@ -53,6 +55,8 @@ function exportCsv(rows, scopeLabel) {
         String(r.pagos).replace('.', ','),
         String(r.saldo).replace('.', ','),
         r.mora ?? '',
+        moraVentaOf(r, refDate) ?? '',
+        r.ultpag || '',
         r.brand ?? '',
       ]
         .map((c) => `"${String(c).replace(/"/g, '""')}"`)
@@ -206,14 +210,25 @@ export function InfoVendedor() {
     { key: 'cbt', label: 'CPBT', render: (r) => <span className="tabular-nums font-medium">{r.cbt}</span> },
     { key: 'cliente', label: 'Cliente', render: (r) => <span className="text-xs">{r.cliente}</span> },
     { key: 'nro', label: 'Nro', width: '70px' },
-    { key: 'fecha', label: 'Fecha', render: (r) => <span className="text-xs">{fmtDate(r.fecha)}</span> },
+    { key: 'fecha', label: 'Emisión', render: (r) => <span className="text-xs">{fmtDate(r.fecha)}</span> },
     { key: 'vecmto', label: 'Vto.', render: (r) => <span className="text-xs">{fmtDate(r.vecmto)}</span> },
     { key: 'vendor', label: 'VEND', render: (r) => (r.vendor != null ? `VEND ${r.vendor}` : '—') },
     { key: 'brand', label: 'Marca', render: (r) => <Badge tone="slate">{r.brand || '—'}</Badge> },
     { key: 'importe', label: 'Importe', align: 'right', render: (r) => <span className="tabular-nums">{fmtMoney(r.importe)}</span> },
-    { key: 'pagos', label: 'Pagos', align: 'right', render: (r) => <span className="tabular-nums">{fmtMoney(r.pagos)}</span> },
+    { key: 'pagos', label: 'Pagado', align: 'right', render: (r) => <span className="tabular-nums">{fmtMoney(r.pagos)}</span> },
     { key: 'saldo', label: 'Saldo', align: 'right', render: (r) => <span className="tabular-nums font-semibold">{fmtMoney(r.saldo)}</span> },
-    { key: 'mora', label: 'Mora', align: 'right', render: (r) => <Badge tone={moraTone(r.mora || 0)}>{fmtInt(Math.round(r.mora || 0))} d</Badge> },
+    { key: 'mora', label: 'Mora vto.', align: 'right', render: (r) => <Badge tone={moraTone(r.mora || 0)}>{fmtInt(Math.round(r.mora || 0))} d</Badge> },
+    {
+      key: 'moraVenta',
+      label: 'Desde venta',
+      align: 'right',
+      render: (r) => <span className="tabular-nums text-mut-light dark:text-mut-dark">{fmtInt(Math.round(moraVentaOf(r, refDate)))} d</span>,
+    },
+    {
+      key: 'ultpag',
+      label: 'Últ. pago',
+      render: (r) => (r.ultpag ? fmtDate(r.ultpag) : '—'),
+    },
   ]
 
   const topVend = vendors.slice(0, 12).map((v) => ({ name: v.vendor == null ? 'SIN' : `VEND ${v.vendor}`, saldo: v.saldo }))
@@ -321,7 +336,7 @@ export function InfoVendedor() {
                 <XAxis type="number" tickFormatter={fmtCompact} tick={{ fontSize: 11 }} tickLine={false} axisLine={false} className="fill-mut-light dark:fill-mut-dark" />
                 <YAxis type="category" dataKey="name" width={80} tick={{ fontSize: 11 }} tickLine={false} axisLine={false} className="fill-mut-light dark:fill-mut-dark" />
                 <Tooltip content={<VendTooltip />} cursor={{ fill: 'rgba(148,163,184,0.08)' }} />
-                <Bar dataKey="saldo" name="Deuda en calle" fill="#6366f1" radius={[0, 4, 4, 0]} />
+                <Bar dataKey="saldo" name="Deuda en calle" fill={CHART_COLORS.saldoNeto} radius={[0, 4, 4, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </Card>

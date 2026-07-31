@@ -1,9 +1,11 @@
 import { jsPDF } from 'jspdf'
-import autoTable from 'jspdf-autotable'
+import autoTableModule from 'jspdf-autotable'
 import { AGING_BUCKETS } from './genval/schema.js'
 import { bucketOf, moraOf } from './genval/age.js'
 import { computePortfolio } from './genval/metrics.js'
 import { fmtMoney, fmtDate, fmtInt } from './format.js'
+
+const autoTable = typeof autoTableModule === 'function' ? autoTableModule : autoTableModule.default
 
 const BRAND_COLORS = {
   KEYNORT: '#6366f1',
@@ -239,8 +241,12 @@ export function buildResumenPdf({ rows, refDate }) {
       ['Deuda Total Activa (bruta)', fmtMoney(portfolio.totalBruto)],
       ['Saldos a favor / acreedores', fmtMoney(portfolio.acreedor)],
       ['Neto Real a cobrar', fmtMoney(portfolio.netoReal)],
+      ['Emitido histórico', fmtMoney(portfolio.emitido)],
+      ['Cobrado histórico', fmtMoney(portfolio.cobrado)],
+      ['% Cobrado vs. Emitido', `${portfolio.pctCobrado.toLocaleString('es-AR', { maximumFractionDigits: 1 })}%`],
       ['Morosidad crítica (>90 días)', `${portfolio.morosidadCriticaPct.toLocaleString('es-AR', { maximumFractionDigits: 1 })}%`],
-      ['Ticket promedio de atraso', `${fmtInt(Math.round(portfolio.ticketPromedio))} días`],
+      ['Ticket promedio de atraso (desde vto.)', `${fmtInt(Math.round(portfolio.ticketPromedio))} días`],
+      ['Antigüedad promedio (desde venta)', `${fmtInt(Math.round(portfolio.ticketPromedioVenta))} días`],
       ['Cuentas activas', fmtInt(portfolio.cuentas)],
       ['Comprobantes', fmtInt(portfolio.totalComprobantes)],
     ],
@@ -255,8 +261,20 @@ export function buildResumenPdf({ rows, refDate }) {
   autoTable(doc, {
     startY: doc.lastAutoTable.finalY + 8,
     margin: { left: margin, right: margin },
-    head: [['Aging of Debt', 'Saldo']],
+    head: [['Aging of Debt · Desde vencimiento', 'Saldo']],
     body: agingRows,
+    theme: 'striped',
+    headStyles: { fillColor: [30, 41, 59] },
+    styles: { fontSize: 9, cellPadding: 2.2 },
+    columnStyles: { 1: { halign: 'right' } },
+  })
+
+  const agingVentaRows = AGING_BUCKETS.map((b) => [b.label, fmtMoney(portfolio.bucketsVenta[b.key] || 0)])
+  autoTable(doc, {
+    startY: doc.lastAutoTable.finalY + 8,
+    margin: { left: margin, right: margin },
+    head: [['Antigüedad desde la venta (emisión)', 'Saldo']],
+    body: agingVentaRows,
     theme: 'striped',
     headStyles: { fillColor: [30, 41, 59] },
     styles: { fontSize: 9, cellPadding: 2.2 },
@@ -414,4 +432,244 @@ export function buildReporteVendedoresPdf({ rows, refDate, vendors = [], scopeLa
 
   const safe = scopeLabel.replace(/[^\w]+/g, '_').slice(0, 40)
   doc.save(`Reporte_Ventas_${safe}_${fechaReporte || refDate}.pdf`)
+}
+
+function header(doc, pageW, margin, title, sub, fecha) {
+  doc.setFillColor(11, 16, 32)
+  doc.rect(0, 0, pageW, 30, 'F')
+  doc.setFillColor(99, 102, 241)
+  doc.rect(0, 30, pageW, 1.2, 'F')
+  doc.setTextColor(255, 255, 255)
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(16)
+  doc.text('GENVAL 360°', margin, 13)
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(9)
+  doc.setTextColor(199, 210, 254)
+  doc.text(sub, margin, 19)
+  doc.text(`Fecha de corte: ${fmtDate(fecha)}`, pageW - margin, 19, { align: 'right' })
+  doc.setTextColor(30, 41, 59)
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(13)
+  doc.text(title, margin, 40)
+}
+
+function footer(doc, margin) {
+  doc.setFontSize(7)
+  doc.setTextColor(148, 163, 184)
+  doc.text('GENVAL 360° · Los saldos negativos corresponden a notas de crédito/anticipos por imputar.', margin, 287)
+}
+
+/**
+ * Plan de Cobranza por Vendedor — el reporte central para salir a cobrar.
+ * Por vendedor: lista de clientes con deuda vencida priorizada por mora + saldo,
+ * con % cobrado y días sin pago.
+ */
+export function buildPlanCobranzaPdf({ rows, refDate, plan = [], fechaReporte = null }) {
+  const doc = new jsPDF({ unit: 'mm', format: 'a4' })
+  const pageW = doc.internal.pageSize.getWidth()
+  const margin = 14
+
+  header(doc, pageW, margin, 'Plan de Cobranza por Vendedor', 'CRM & Audit Dashboard · Priorización para salir a cobrar', fechaReporte || refDate)
+
+  let y = 46
+  for (const v of plan) {
+    const clientes = v.clientes.filter((c) => c.saldo > 0)
+    if (!clientes.length) continue
+    const title = v.vendor === 'SIN' ? 'SIN VENDEDOR' : `VEND ${v.vendor}`
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(10)
+    doc.setTextColor(30, 41, 59)
+    doc.text(
+      `${title} · ${fmtInt(clientes.length)} clientes con deuda vencida · Deuda ${fmtMoney(clientes.reduce((a, c) => a + c.saldo, 0))}`,
+      margin,
+      y
+    )
+    y += 3
+
+    autoTable(doc, {
+      startY: y,
+      margin: { left: margin, right: margin },
+      head: [['Cliente', 'Nro.', 'Localidad', 'Fact.', 'Mora máx.', 'Sin pago', '% Cobrado', 'Deuda']],
+      body: clientes.map((c) => [
+        c.cliente,
+        c.nro,
+        c.localidad,
+        fmtInt(c.cbts),
+        `${fmtInt(Math.round(c.moraMax))} d`,
+        c.diasSinPago == null ? '—' : `${fmtInt(c.diasSinPago)} d`,
+        `${fmtInt(Math.round(c.pctCobrado))}%`,
+        fmtMoney(c.saldo),
+      ]),
+      theme: 'grid',
+      headStyles: { fillColor: [30, 41, 59] },
+      willDrawCell: (data) => {
+        if (data.section === 'head') return
+        if (data.column.index === 7) data.cell.styles.halign = 'right'
+      },
+      styles: { fontSize: 7.5, cellPadding: 1.5 },
+      columnStyles: { 3: { halign: 'right' }, 4: { halign: 'right' }, 5: { halign: 'right' }, 6: { halign: 'right' }, 7: { halign: 'right' } },
+      didParseCell: (data) => {
+        if (data.section === 'body' && data.column.index === 4 && data.row.raw && data.row.raw[4]) {
+          const mora = parseInt(data.row.raw[4], 10)
+          if (mora > 90) data.cell.styles.textColor = [190, 18, 60]
+          else if (mora > 60) data.cell.styles.textColor = [217, 119, 6]
+        }
+      },
+    })
+    y = doc.lastAutoTable.finalY + 8
+
+    if (y > 275) {
+      doc.addPage()
+      y = 14
+    }
+  }
+
+  footer(doc, margin)
+  const safe = fechaReporte || refDate
+  doc.save(`Plan_Cobranza_${safe}.pdf`)
+}
+
+/**
+ * Aging 360° por Cliente — deuda de cada cuenta en los 7 buckets por las dos
+ * dimensiones de mora (desde venta y desde vencimiento).
+ */
+export function buildAging360Pdf({ rows, refDate, perfiles = [], fechaReporte = null }) {
+  const doc = new jsPDF({ unit: 'mm', format: 'a4' })
+  const pageW = doc.internal.pageSize.getWidth()
+  const margin = 14
+
+  header(doc, pageW, margin, 'Envejecimiento de Deuda 360° por Cliente', 'CRM & Audit Dashboard · Antigüedad desde venta y desde vencimiento', fechaReporte || refDate)
+
+  const labels = AGING_BUCKETS.map((b) => b.label)
+  autoTable(doc, {
+    startY: 46,
+    margin: { left: margin, right: margin },
+    head: [['Cliente', 'Nro.', 'Localidad', 'VEND', 'Deuda', ...labels]],
+    body: perfiles.map((p) => [
+      p.cliente,
+      p.nro,
+      p.localidad,
+      p.vendor == null ? '—' : `VEND ${p.vendor}`,
+      fmtMoney(p.bruto),
+      ...labels.map((l) => {
+        const b = AGING_BUCKETS.find((x) => x.label === l)
+        return fmtMoney(p.bucketsVenta[b.key] || 0)
+      }),
+    ]),
+    theme: 'striped',
+    headStyles: { fillColor: [99, 102, 241] },
+    styles: { fontSize: 7.5, cellPadding: 1.4 },
+    columnStyles: { 4: { halign: 'right', fontStyle: 'bold' }, ...Object.fromEntries(labels.map((_, i) => [i + 5, { halign: 'right' }])) },
+  })
+
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(9)
+  doc.setTextColor(30, 41, 59)
+  doc.text(
+    `Totales (desde venta): ${labels.map((l) => {
+      const b = AGING_BUCKETS.find((x) => x.label === l)
+      const sum = perfiles.reduce((a, p) => a + (p.bucketsVenta[b.key] || 0), 0)
+      return `${l}: ${fmtMoney(sum)}`
+    }).join('  ·  ')}`,
+    margin,
+    doc.lastAutoTable.finalY + 6
+  )
+
+  footer(doc, margin)
+  const safe = fechaReporte || refDate
+  doc.save(`Aging_360_${safe}.pdf`)
+}
+
+/**
+ * Comportamiento de Pago — quiénes pagan poco, a destiempo o nunca.
+ */
+export function buildComportamientoPagoPdf({ rows, refDate, cuentas = [], fechaReporte = null }) {
+  const doc = new jsPDF({ unit: 'mm', format: 'a4' })
+  const pageW = doc.internal.pageSize.getWidth()
+  const margin = 14
+
+  header(doc, pageW, margin, 'Comportamiento de Pago por Cliente', 'CRM & Audit Dashboard · Detecta clientes que pagan poco o a destiempo', fechaReporte || refDate)
+
+  autoTable(doc, {
+    startY: 46,
+    margin: { left: margin, right: margin },
+    head: [['Cliente', 'Nro.', 'Localidad', 'VEND', 'Emitido', 'Cobrado', '% Cobrado', 'Impagas', 'Parciales', 'Pagadas', 'Últ. pago', 'Sin pago']],
+    body: cuentas.map((c) => [
+      c.cliente,
+      c.nro,
+      c.localidad,
+      c.vendor == null ? '—' : `VEND ${c.vendor}`,
+      fmtMoney(c.emitido),
+      fmtMoney(c.cobrado),
+      `${fmtInt(Math.round(c.pctCobrado))}%`,
+      fmtInt(c.impagas),
+      fmtInt(c.parciales),
+      fmtInt(c.pagadas),
+      c.ultpag ? fmtDate(c.ultpag) : 'Nunca',
+      c.diasSinPago == null ? '—' : `${fmtInt(c.diasSinPago)} d`,
+    ]),
+    theme: 'striped',
+    headStyles: { fillColor: [99, 102, 241] },
+    styles: { fontSize: 7.5, cellPadding: 1.4 },
+    columnStyles: {
+      4: { halign: 'right' }, 5: { halign: 'right' }, 6: { halign: 'right', fontStyle: 'bold' },
+      7: { halign: 'right' }, 8: { halign: 'right' }, 9: { halign: 'right' }, 11: { halign: 'right' },
+    },
+    didParseCell: (data) => {
+      if (data.section === 'body' && data.column.index === 6) {
+        const pct = parseInt(String(data.cell.raw || '0'), 10)
+        if (pct < 20) data.cell.styles.textColor = [190, 18, 60]
+        else if (pct < 50) data.cell.styles.textColor = [217, 119, 6]
+        else data.cell.styles.textColor = [22, 163, 74]
+      }
+    },
+  })
+
+  footer(doc, margin)
+  const safe = fechaReporte || refDate
+  doc.save(`Comportamiento_Pago_${safe}.pdf`)
+}
+
+/**
+ * Deuda Vencida vs. Por Vencer — separa la cartera vencida de la que vence pronto.
+ */
+export function buildVencidoPorVencerPdf({ rows, refDate, seg = null, fechaReporte = null }) {
+  const doc = new jsPDF({ unit: 'mm', format: 'a4' })
+  const pageW = doc.internal.pageSize.getWidth()
+  const margin = 14
+
+  header(doc, pageW, margin, 'Deuda Vencida vs. Por Vencer', 'CRM & Audit Dashboard · Anticipación de cobros y caja', fechaReporte || refDate)
+
+  const orden = ['vencido', 'vence_30', 'vence_60', 'posterior']
+  autoTable(doc, {
+    startY: 46,
+    margin: { left: margin, right: margin },
+    head: [['Segmento', 'Cuentas', 'Comprobantes', 'Bruto', 'Acreedor', 'Neto']],
+    body: orden.map((k) => {
+      const s = seg[k]
+      return [s.label, fmtInt(s.cuentas), fmtInt(s.cbts), fmtMoney(s.bruto), fmtMoney(s.acreedor), fmtMoney(s.neto)]
+    }),
+    theme: 'striped',
+    headStyles: { fillColor: [99, 102, 241] },
+    styles: { fontSize: 9, cellPadding: 2 },
+    columnStyles: { 2: { halign: 'right' }, 3: { halign: 'right' }, 4: { halign: 'right' }, 5: { halign: 'right', fontStyle: 'bold' } },
+  })
+
+  const vencido = seg.vencido
+  const totalBruto = orden.reduce((a, k) => a + seg[k].bruto, 0)
+  const pctVencido = totalBruto > 0 ? (vencido.bruto / totalBruto) * 100 : 0
+
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(11)
+  doc.setTextColor(30, 41, 59)
+  doc.text(`El ${pctVencido.toLocaleString('es-AR', { maximumFractionDigits: 1 })}% de la deuda bruta ya está vencida (${fmtMoney(vencido.bruto)})`, margin, doc.lastAutoTable.finalY + 8)
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(9)
+  doc.setTextColor(100, 116, 139)
+  doc.text(`Antigüedad promedio desde vencimiento de la parte vencida: ${fmtInt(Math.round(vencido.bruto ? vencido.promedioMora || 0 : 0))} días`, margin, doc.lastAutoTable.finalY + 13)
+
+  footer(doc, margin)
+  const safe = fechaReporte || refDate
+  doc.save(`Vencido_vs_Por_Vencer_${safe}.pdf`)
 }

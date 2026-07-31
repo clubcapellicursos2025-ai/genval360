@@ -17,7 +17,7 @@ function loadEnv() {
 
 const env = loadEnv()
 const url = env.SUPABASE_URL || env.VITE_SUPABASE_URL
-const key = env.SUPABASE_SERVICE_ROLE_KEY || env.VITE_SUPABASE_ANON_KEY
+const key = env.SUPABASE_SERVICE_ROLE_KEY || env.SUPABASE_SERVICE_KEY || env.VITE_SUPABASE_ANON_KEY || env.VITE_SUPABASE_PUBLISHABLE_KEY
 
 const file = process.argv[2]
 if (!file) {
@@ -46,17 +46,44 @@ const brandNames = {
 }
 
 const BATCH = 400
-async function upsert(table, payload, conflictCols) {
-  let inserted = 0
-  for (let i = 0; i < payload.length; i += BATCH) {
-    const batch = payload.slice(i, i + BATCH)
-    const { error } = await supabase
-      .from(table)
-      .upsert(batch, { onConflict: conflictCols })
-    if (error) throw new Error(`upsert ${table}: ${error.message}`)
-    inserted += batch.length
+
+async function merge(table, payload, keyCols) {
+  const { data: existing, error } = await supabase.from(table).select('*').limit(100000)
+  if (error) throw new Error(`read ${table}: ${error.message}`)
+
+  const key = (r) => keyCols.map((c) => String(r[c] ?? '')).join('|')
+  const byKey = new Map((existing || []).map((r) => [key(r), r]))
+
+  const toUpsert = []
+  let nuevos = 0
+  let actualizados = 0
+  let sinCambios = 0
+
+  for (const row of payload) {
+    const prev = byKey.get(key(row))
+    if (!prev) {
+      nuevos++
+      toUpsert.push(row)
+      continue
+    }
+    const changed = Object.keys(row).some((c) => String(prev[c] ?? '') !== String(row[c] ?? ''))
+    if (changed) {
+      actualizados++
+      toUpsert.push(row)
+    } else {
+      sinCambios++
+    }
   }
-  return inserted
+
+  for (let i = 0; i < toUpsert.length; i += BATCH) {
+    const batch = toUpsert.slice(i, i + BATCH)
+    const { error: upErr } = await supabase
+      .from(table)
+      .upsert(batch, { onConflict: keyCols })
+    if (upErr) throw new Error(`upsert ${table}: ${upErr.message}`)
+  }
+
+  return { nuevos, actualizados, sinCambios, total: payload.length }
 }
 
 async function run() {
@@ -65,23 +92,23 @@ async function run() {
     provincia: null,
     zona: null,
   }))
-  await upsert('localidades', localidades, 'nombre')
-  console.log(`✔ localidades: ${localidades.length}`)
+  const rLocal = await merge('genval_localidades', localidades, ['nombre'])
+  console.log(`✔ localidades: ${rLocal.nuevos} nuevos, ${rLocal.actualizados} actualizados, ${rLocal.sinCambios} sin cambios`)
 
   const brands = [...new Set(rows.map((r) => r.brand))].map((code, i) => ({
     id: i + 1,
     code,
     name: brandNames[code] || code,
   }))
-  await upsert('brands', brands, 'code')
-  console.log(`✔ brands: ${brands.length}`)
+  const rBrands = await merge('genval_brands', brands, ['code'])
+  console.log(`✔ brands: ${rBrands.nuevos} nuevos, ${rBrands.actualizados} actualizados, ${rBrands.sinCambios} sin cambios`)
 
   const vendors = [...new Set(rows.map((r) => r.vendor).filter((v) => v != null))].map((v) => ({
     id: v,
     nombre: `VEND ${v}`,
   }))
-  await upsert('vendedores', vendors, 'id')
-  console.log(`✔ vendedores: ${vendors.length}`)
+  const rVend = await merge('genval_vendedores', vendors, ['id'])
+  console.log(`✔ vendedores: ${rVend.nuevos} nuevos, ${rVend.actualizados} actualizados, ${rVend.sinCambios} sin cambios`)
 
   const clientes = []
   const seen = new Set()
@@ -96,8 +123,8 @@ async function run() {
       vendedor_id: r.vendor,
     })
   }
-  await upsert('clientes', clientes, 'id')
-  console.log(`✔ clientes: ${clientes.length}`)
+  const rCli = await merge('genval_clientes', clientes, ['id'])
+  console.log(`✔ clientes: ${rCli.nuevos} nuevos, ${rCli.actualizados} actualizados, ${rCli.sinCambios} sin cambios`)
 
   const comprobantes = rows.map((r) => ({
     cliente_id: r.nro,
@@ -113,10 +140,10 @@ async function run() {
     fp: r.fp,
     ultpag: r.ultpag,
     creditor: r.creditor,
-    ejercicio: '2025/07',
+    ejercicio: (parsed.refDate || '').slice(0, 7).replace('-', '/') || null,
   }))
-  await upsert('comprobantes', comprobantes, ['cliente_id', 'cbt', 'fecha'])
-  console.log(`✔ comprobantes: ${comprobantes.length}`)
+  const rCbt = await merge('genval_comprobantes', comprobantes, ['cliente_id', 'cbt', 'fecha'])
+  console.log(`✔ comprobantes: ${rCbt.nuevos} nuevos, ${rCbt.actualizados} actualizados, ${rCbt.sinCambios} sin cambios`)
 
   console.log('\nImportación completada.')
 }

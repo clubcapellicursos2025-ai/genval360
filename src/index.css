@@ -3,6 +3,12 @@
 @tailwind utilities;
 
 @layer base {
+  :root {
+    color-scheme: light;
+  }
+  .dark {
+    color-scheme: dark;
+  }
   html {
     font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
     -webkit-font-smoothing: antialiased;
@@ -21,7 +27,7 @@
     @apply rounded-full bg-border-light dark:bg-border-dark;
   }
   ::-webkit-scrollbar-thumb:hover {
-    @apply bg-primary-400 dark:bg-primary-600;
+    @apply bg-primary-500 dark:bg-primary-600;
   }
 }
 
@@ -29,11 +35,20 @@
   .card {
     @apply rounded-xl border border-border-light dark:border-border-dark bg-card-light dark:bg-card-dark shadow-card;
   }
+  .card-hover {
+    @apply card transition-all duration-200 hover:shadow-card-hover hover:border-primary-300 dark:hover:border-primary-700;
+  }
+  .eyebrow {
+    @apply text-[11px] font-semibold uppercase tracking-wider text-mut-light dark:text-mut-dark;
+  }
+  .glass {
+    @apply bg-base-light/80 dark:bg-base-dark/80 backdrop-blur;
+  }
   .table-dense th {
     @apply px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-mut-light dark:text-mut-dark border-b border-border-light dark:border-border-dark bg-card-2-light dark:bg-card-2-dark sticky top-0 z-10;
   }
   .table-dense td {
-    @apply px-3 py-1.5 text-[13px] border-b border-border-light/60 dark:border-border-dark/60 whitespace-nowrap;
+    @apply px-3 py-2 text-[13px] border-b border-border-light/60 dark:border-border-dark/60 whitespace-nowrap;
   }
   .table-dense tbody tr:hover {
     @apply bg-primary-50/60 dark:bg-primary-900/20;
@@ -45,12 +60,21 @@
     @apply inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition focus:outline-none focus:ring-2 focus:ring-offset-1 focus:ring-primary-500/50 disabled:opacity-50;
   }
   .btn-primary {
-    @apply btn bg-primary-600 text-white hover:bg-primary-700;
+    @apply btn bg-primary-600 text-white hover:bg-primary-700 active:scale-[0.98];
   }
   .btn-ghost {
     @apply btn border border-border-light dark:border-border-dark text-ink-light dark:text-ink-dark hover:bg-card-2-light dark:hover:bg-card-2-dark;
   }
+  .btn-danger {
+    @apply btn bg-danger-600 text-white hover:bg-danger-700 active:scale-[0.98];
+  }
+  .btn-icon {
+    @apply btn-ghost h-9 w-9 justify-center p-0;
+  }
   .chip {
     @apply inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium;
+  }
+  .chip-dot {
+    @apply h-1.5 w-1.5 rounded-full;
   }
 }

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useData } from '../lib/data.jsx'
 import { Card } from '../components/ui/Card.jsx'
 import { KpiCard } from '../components/ui/KpiCard.jsx'
@@ -14,6 +15,7 @@ const bucketTone = (mora) =>
 
 export function RankingsRiesgo() {
   const { rows, refDate, derived } = useData()
+  const navigate = useNavigate()
   const [tab, setTab] = useState('deudores')
 
   const top = useMemo(() => topDeudores(rows, refDate, { limit: 100 }), [rows, refDate])
@@ -77,13 +79,14 @@ export function RankingsRiesgo() {
       {tab === 'deudores' ? (
         <Card
           title="Top 100 Deudores Críticos"
-          subtitle="Ordenados de mayor a menor exposición de riesgo · ordenable y paginado"
+          subtitle="Ordenados de mayor a menor exposición de riesgo · click para abrir el perfil 360°"
           bodyClassName="p-0"
         >
           <DataTable
             data={top}
             pageSize={12}
             rowKey={(r) => r.nro}
+            onRowClick={(r) => navigate(`/clientes?nro=${encodeURIComponent(r.nro)}`)}
             columns={[
               {
                 key: 'saldo',
@@ -144,13 +147,14 @@ export function RankingsRiesgo() {
       ) : (
         <Card
           title="Cuentas Acreedoras · Saldos Atípicos"
-          subtitle="Notas de crédito, sobrepagos o anticipos pendientes de imputación"
+          subtitle="Notas de crédito, sobrepagos o anticipos pendientes de imputación · click para abrir el perfil 360°"
           bodyClassName="p-0"
         >
           <DataTable
             data={acreedoras}
             pageSize={12}
             rowKey={(r) => r.nro}
+            onRowClick={(r) => navigate(`/clientes?nro=${encodeURIComponent(r.nro)}`)}
             columns={[
               { key: 'cliente', label: 'Cliente', sortable: true },
               { key: 'localidad', label: 'Localidad', sortable: true },

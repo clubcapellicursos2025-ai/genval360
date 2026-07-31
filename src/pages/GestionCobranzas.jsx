@@ -119,7 +119,7 @@ export function GestionCobranzas() {
               label={`VEND ${v.vendor} · ${fmtMoney(v.asignado)}`}
               value={fmtPct(v.efectividad)}
               pct={v.efectividad}
-              color={v.efectividad > 60 ? '#10b981' : v.efectividad > 30 ? '#f59e0b' : '#f43f5e'}
+               color={v.efectividad > 60 ? '#2E9E6F' : v.efectividad > 30 ? '#D97A06' : '#CF3A54'}
             />
           ))}
         </div>

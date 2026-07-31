@@ -32,12 +32,12 @@ export function Sidebar({ open, onClose }) {
         )}
       >
         <div className="flex items-center gap-3 border-b border-border-light/70 dark:border-border-dark/70 px-5 py-4">
-          <div className="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-primary-500 to-success-500 text-lg font-black text-white shadow-glow">
+          <div className="grid h-10 w-10 place-items-center rounded-xl bg-primary-600 text-lg font-black text-white shadow-glow dark:bg-primary-700 dark:text-accent-300">
             3
           </div>
           <div className="min-w-0">
-            <p className="truncate text-sm font-bold tracking-tight text-ink-light dark:text-ink-dark">
-              GENVAL <span className="text-primary-500">360°</span>
+            <p className="font-display text-sm font-bold tracking-tight text-ink-light dark:text-ink-dark">
+              GENVAL <span className="text-primary-600 dark:text-accent-400">360°</span>
             </p>
             <p className="text-[11px] text-mut-light dark:text-mut-dark">CRM &amp; Audit Dashboard</p>
           </div>
@@ -49,9 +49,7 @@ export function Sidebar({ open, onClose }) {
             return (
               <div key={item.to}>
                 {showGroup && (
-                  <p className="px-3 pb-1 pt-2 text-[10px] font-bold uppercase tracking-widest text-mut-light/60 dark:text-mut-dark/60">
-                    {item.group}
-                  </p>
+                  <p className="eyebrow px-3 pb-1 pt-2">{item.group}</p>
                 )}
                 <NavLink
                   to={item.to}
@@ -59,22 +57,32 @@ export function Sidebar({ open, onClose }) {
                   onClick={onClose}
                   className={({ isActive }) =>
                     cls(
-                      'group flex items-center gap-3 rounded-lg px-3 py-2.5 transition',
+                      'group relative flex items-center gap-3 rounded-lg px-3 py-2.5 transition',
                       isActive
-                        ? 'bg-primary-500/10 text-primary-600 dark:text-primary-300 ring-1 ring-inset ring-primary-500/30'
+                        ? 'bg-primary-600/10 text-primary-700 ring-1 ring-inset ring-primary-600/25 dark:bg-primary-900/30 dark:text-primary-200 dark:ring-primary-500/30'
                         : 'text-ink-light dark:text-ink-dark hover:bg-card-2-light dark:hover:bg-card-2-dark'
                     )
                   }
                 >
-                  <span className="text-lg" aria-hidden="true">
-                    {item.icon}
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block truncate text-sm font-medium">{item.label}</span>
-                    <span className="block truncate text-[11px] text-mut-light dark:text-mut-dark">
-                      {item.section}
-                    </span>
-                  </span>
+                  {({ isActive }) => (
+                    <>
+                      <span
+                        className={cls(
+                          'absolute inset-y-0 left-0 w-0.5 rounded-r-full bg-primary-600 transition-all dark:bg-accent-400',
+                          isActive ? 'scale-y-100 opacity-100' : 'scale-y-0 opacity-0'
+                        )}
+                      />
+                      <span className="text-lg" aria-hidden="true">
+                        {item.icon}
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-medium">{item.label}</span>
+                        <span className="block truncate text-[11px] text-mut-light dark:text-mut-dark">
+                          {item.section}
+                        </span>
+                      </span>
+                    </>
+                  )}
                 </NavLink>
               </div>
             )

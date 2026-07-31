@@ -14,6 +14,7 @@ import { KpiCard } from '../components/ui/KpiCard.jsx'
 import { Badge } from '../components/ui/Badge.jsx'
 import { DataTable } from '../components/ui/DataTable.jsx'
 import { byLocalidad, topDeudores } from '../lib/genval/metrics.js'
+import { CHART_COLORS } from '../lib/genval/schema.js'
 import { fmtMoney, fmtCompact, fmtInt, cls } from '../lib/format.js'
 
 function LocTooltip({ active, payload, label }) {
@@ -102,8 +103,8 @@ export function AnalyticsGeolocalizacion() {
                 className="fill-mut-light dark:fill-mut-dark"
               />
               <Tooltip content={<LocTooltip />} cursor={{ fill: 'rgba(148,163,184,0.08)' }} />
-              <Bar dataKey="bruto" name="Deuda bruta" fill="#6366f1" radius={[0, 4, 4, 0]} />
-              <Bar dataKey="neto" name="Neto real" fill="#10b981" radius={[0, 4, 4, 0]} />
+              <Bar dataKey="bruto" name="Deuda bruta" fill={CHART_COLORS.saldoNeto} radius={[0, 4, 4, 0]} />
+              <Bar dataKey="neto" name="Neto real" fill={CHART_COLORS.recuperos} radius={[0, 4, 4, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </Card>

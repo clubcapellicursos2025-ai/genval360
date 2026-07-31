@@ -1,4 +1,5 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useData } from '../lib/data.jsx'
 import { useFilters } from '../hooks/useFilters.js'
 import { FilterBar } from '../components/ui/FilterBar.jsx'
@@ -7,15 +8,21 @@ import { Card } from '../components/ui/Card.jsx'
 import { StatBar } from '../components/ui/StatBar.jsx'
 import { AgingDonut } from '../components/charts/AgingDonut.jsx'
 import { TrendLine } from '../components/charts/TrendLine.jsx'
-import { Badge } from '../components/ui/Badge.jsx'
 import { DataTable } from '../components/ui/DataTable.jsx'
 import { computePortfolio, byBrand, riskSegments, topDeudores, monthlyTrend } from '../lib/genval/metrics.js'
-import { RISK_SEGMENTS } from '../lib/genval/schema.js'
+import { RISK_SEGMENTS, BRAND_COLORS } from '../lib/genval/schema.js'
 import { fmtMoney, fmtPct, fmtInt, fmtDate, cls } from '../lib/format.js'
+
+const AGING_DIMS = [
+  { key: 'vto', label: 'Desde vencimiento' },
+  { key: 'venta', label: 'Desde la venta' },
+]
 
 export function CommandCenter() {
   const { rows, refDate, meta, source } = useData()
+  const navigate = useNavigate()
   const { filters, set, reset, options, filteredRows, activeCount } = useFilters(rows)
+  const [dim, setDim] = useState('vto')
 
   const derived = useMemo(() => {
     if (!filteredRows.length) return null
@@ -31,6 +38,10 @@ export function CommandCenter() {
   if (!derived) return null
   const { portfolio, byBrand: brands, risk, top, trend } = derived
   const tono = (v) => (v > 0 ? 'text-danger-500' : 'text-success-500')
+
+  const buckets = dim === 'venta' ? portfolio.bucketsVenta : portfolio.buckets
+  const ticket = dim === 'venta' ? portfolio.ticketPromedioVenta : portfolio.ticketPromedio
+  const criticos = top.filter((t) => (dim === 'venta' ? t.moraVentaMax : t.moraMax) > 90).length
 
   return (
     <div className="space-y-4">
@@ -70,6 +81,13 @@ export function CommandCenter() {
           sub="Notas de crédito / anticipos por imputar"
         />
         <KpiCard
+          label="Cobrado vs. Emitido"
+          value={fmtPct(portfolio.pctCobrado)}
+          icon="💵"
+          tone="success"
+          sub={`${fmtMoney(portfolio.cobrado)} cobrado de ${fmtMoney(portfolio.emitido)} emitido`}
+        />
+        <KpiCard
           label="Índice de Morosidad Crítica"
           value={fmtPct(portfolio.morosidadCriticaPct)}
           icon="🚨"
@@ -81,17 +99,36 @@ export function CommandCenter() {
           value={`${fmtInt(Math.round(portfolio.ticketPromedio))} días`}
           icon="⏱️"
           tone="neutral"
-          sub="Promedio ponderado por saldo"
+          sub="Desde vencimiento · ponderado por saldo"
         />
       </div>
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
         <Card
           title="Aging of Debt · Antigüedad Global"
-          subtitle={`Referencia: ${fmtDate(refDate)}`}
+          subtitle={`Referencia: ${fmtDate(refDate)} · ${AGING_DIMS.find((d) => d.key === dim).label}`}
+          right={
+            <div className="flex flex-wrap gap-1 rounded-lg border border-border-light/70 p-0.5 dark:border-border-dark/70">
+              {AGING_DIMS.map((d) => (
+                <button
+                  key={d.key}
+                  type="button"
+                  onClick={() => setDim(d.key)}
+                  className={cls(
+                    'rounded-md px-2 py-1 text-xs font-medium transition',
+                    dim === d.key
+                      ? 'bg-primary-500 text-white'
+                      : 'text-mut-light dark:text-mut-dark hover:bg-card-2-light dark:hover:bg-card-2-dark'
+                  )}
+                >
+                  {d.label}
+                </button>
+              ))}
+            </div>
+          }
           className="xl:col-span-2"
         >
-          <AgingDonut buckets={portfolio.buckets} acreedor={portfolio.acreedor} />
+          <AgingDonut buckets={buckets} acreedor={portfolio.acreedor} />
         </Card>
 
         <Card title="Matriz de Riesgo de Clientes">
@@ -124,23 +161,15 @@ export function CommandCenter() {
 
         <Card title="Deuda por Marca de Origen">
           <div className="space-y-3">
-            {brands.slice(0, 6).map((b) => {
+            {brands.slice(0, 6).map((b, i) => {
               const pct = portfolio.totalBruto > 0 ? (b.bruto / portfolio.totalBruto) * 100 : 0
-              const tone = {
-                KEYNORT: '#6366f1',
-                WELLA: '#f43f5e',
-                "L'OREAL": '#0ea5e9',
-                FULLSTO: '#f59e0b',
-                FARMAVI: '#10b981',
-                SOW: '#8b5cf6',
-              }
               return (
                 <StatBar
                   key={b.brand}
                   label={`${b.brand} · ${fmtInt(b.comprobantes)} cbtes`}
                   value={fmtMoney(b.bruto)}
                   pct={pct}
-                  color={tone[b.brand] || '#94a3b8'}
+                  color={BRAND_COLORS[i % BRAND_COLORS.length]}
                 />
               )
             })}
@@ -150,10 +179,10 @@ export function CommandCenter() {
 
       <Card
         title="Top 8 Deudores Críticos"
-        subtitle="Mayor exposición de riesgo"
+        subtitle="Click en un cliente para abrir su perfil 360°"
         right={
           <span className={cls('chip', 'bg-danger-100 text-danger-700 dark:bg-danger-900/40 dark:text-danger-300')}>
-            🚨 {fmtInt(top.filter((t) => t.moraMax > 90).length)} críticos
+            🚨 {fmtInt(criticos)} críticos
           </span>
         }
       >
@@ -161,6 +190,7 @@ export function CommandCenter() {
           data={top}
           pageSize={8}
           rowKey={(r) => r.nro}
+          onRowClick={(r) => navigate(`/clientes?nro=${encodeURIComponent(r.nro)}`)}
           columns={[
             { key: 'cliente', label: 'Cliente', sortable: true },
             { key: 'localidad', label: 'Localidad', sortable: true },
@@ -180,6 +210,24 @@ export function CommandCenter() {
                   {fmtInt(Math.round(r.moraMax))} d
                 </span>
               ),
+            },
+            {
+              key: 'diasSinPago',
+              label: 'Sin pago',
+              sortable: true,
+              align: 'right',
+              render: (r) => (
+                <span className="tabular-nums text-mut-light dark:text-mut-dark">
+                  {r.diasSinPago == null ? '—' : `${fmtInt(r.diasSinPago)} d`}
+                </span>
+              ),
+            },
+            {
+              key: 'pctCobrado',
+              label: '% Cobrado',
+              sortable: true,
+              align: 'right',
+              render: (r) => <span className="tabular-nums">{fmtInt(r.pctCobrado)}%</span>,
             },
             {
               key: 'saldo',

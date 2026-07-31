@@ -32,18 +32,18 @@ export function Topbar({ title, subtitle, theme, onToggleTheme, source, onReload
   }
 
   return (
-    <header className="sticky top-0 z-20 border-b border-border-light/70 dark:border-border-dark/70 bg-base-light/80 dark:bg-base-dark/80 backdrop-blur">
+    <header className="glass sticky top-0 z-20 border-b border-border-light/70 dark:border-border-dark/70">
       <div className="flex items-center gap-3 px-4 py-3 lg:px-6">
         <button
           type="button"
-          className="btn-ghost lg:hidden"
+          className="btn-icon lg:hidden"
           onClick={() => window.__genvalToggleSidebar && window.__genvalToggleSidebar()}
           aria-label="Abrir menú"
         >
           ☰
         </button>
         <div className="min-w-0 flex-1">
-          <h1 className="truncate text-lg font-bold tracking-tight text-ink-light dark:text-ink-dark">
+          <h1 className="truncate font-display text-lg font-semibold tracking-tight text-ink-light dark:text-ink-dark">
             {title}
           </h1>
           {subtitle && (
@@ -73,17 +73,17 @@ export function Topbar({ title, subtitle, theme, onToggleTheme, source, onReload
         />
         <button
           type="button"
-          className="btn-ghost"
+          className="btn-icon"
           onClick={() => inputRef.current && inputRef.current.click()}
           disabled={loading || busy}
           title="Importar archivo GENVAL"
         >
-          {busy ? '…' : '📂'}
+          {busy ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-primary-500 border-t-transparent" /> : '📂'}
         </button>
 
         <button
           type="button"
-          className="btn-ghost"
+          className="btn-icon"
           onClick={onReload}
           disabled={loading || busy}
           title="Recargar datos"
@@ -93,7 +93,7 @@ export function Topbar({ title, subtitle, theme, onToggleTheme, source, onReload
 
         <button
           type="button"
-          className="btn-ghost"
+          className="btn-icon"
           onClick={onToggleTheme}
           title="Cambiar tema"
           aria-label="Cambiar tema"

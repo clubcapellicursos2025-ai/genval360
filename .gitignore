@@ -8,3 +8,6 @@ dist
 
 # Datos reales de deudores (no versionar)
 infoBase/
+
+# PDFs de prueba/runtime
+*.pdf

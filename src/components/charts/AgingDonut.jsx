@@ -1,5 +1,5 @@
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts'
-import { AGING_BUCKETS } from '../../lib/genval/schema.js'
+import { AGING_BUCKETS, CREDITOR_COLOR } from '../../lib/genval/schema.js'
 import { fmtMoney } from '../../lib/format.js'
 
 function DonutTooltip({ active, payload }) {
@@ -20,7 +20,7 @@ export function AgingDonut({ buckets, acreedor = 0, height = 260 }) {
     color: b.color,
   })).filter((d) => d.value > 0)
 
-  if (acreedor > 0) data.push({ name: 'Acreedores', value: acreedor, color: '#818cf8' })
+  if (acreedor > 0) data.push({ name: 'Acreedores', value: acreedor, color: CREDITOR_COLOR })
 
   const total = data.reduce((a, d) => a + d.value, 0)
 
@@ -47,8 +47,8 @@ export function AgingDonut({ buckets, acreedor = 0, height = 260 }) {
         </ResponsiveContainer>
         <div className="pointer-events-none absolute inset-0 grid place-items-center">
           <div className="text-center">
-            <p className="text-[10px] uppercase tracking-wider text-mut-light dark:text-mut-dark">Deuda total</p>
-            <p className="text-lg font-bold tabular-nums">{fmtMoney(total)}</p>
+            <p className="eyebrow">Deuda total</p>
+            <p className="font-display text-lg font-semibold tabular-nums">{fmtMoney(total)}</p>
           </div>
         </div>
       </div>

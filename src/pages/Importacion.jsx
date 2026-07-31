@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { Card } from '../components/ui/Card.jsx'
 import { useData } from '../lib/data.jsx'
 import { useCatalog } from '../lib/catalog.jsx'
+import { supabase, supabaseEnabled } from '../lib/supabase.js'
 import { parseVendedoresText, parseClientesText, vendedorTemplate, clienteTemplate, templateFileName } from '../lib/genval/parse-list.js'
 import { fmtInt } from '../lib/format.js'
 
@@ -115,13 +116,43 @@ function ListImportCard({ title, icon, subtitle, onFile, onSync, syncLabel, coun
 }
 
 export function Importacion() {
-  const { meta, rows, importGenvalFile } = useData()
+  const { meta, rows, importGenvalFile, reload } = useData()
   const { vendedores, clientes, importVendedores, importClientes, syncVendedoresFromGenval, syncClientesFromGenval } = useCatalog()
   const navigate = useNavigate()
   const genvalRef = useRef(null)
   const [genvalResult, setGenvalResult] = useState(null)
   const [vendResult, setVendResult] = useState(null)
   const [cliResult, setCliResult] = useState(null)
+  const [resetPin, setResetPin] = useState('')
+  const [resetConfirm, setResetConfirm] = useState(false)
+  const [resetBusy, setResetBusy] = useState(false)
+  const [resetResult, setResetResult] = useState(null)
+
+  async function handleReset() {
+    if (resetPin !== '123456') {
+      setResetResult({ ok: false, message: 'Clave incorrecta.' })
+      return
+    }
+    setResetBusy(true)
+    setResetResult(null)
+    try {
+      if (supabaseEnabled) {
+        const { error } = await supabase.rpc('genval_reset_database', { pin: resetPin })
+        if (error) throw new Error(error.message)
+      }
+      localStorage.removeItem('genval360-acciones')
+      localStorage.removeItem('genval360.vendedores.v1')
+      localStorage.removeItem('genval360.clientes.v1')
+      await reload()
+      setResetResult({ ok: true, message: 'Base de datos reiniciada desde cero. La app quedó vacía y lista para cargar de nuevo.' })
+    } catch (err) {
+      setResetResult({ ok: false, message: err.message })
+    } finally {
+      setResetBusy(false)
+      setResetConfirm(false)
+      setResetPin('')
+    }
+  }
 
   const genvalCodes = rows.length ? [...new Set(rows.map((r) => r.vendor).filter((v) => v != null))] : []
   const genvalClientes = rows.length ? new Set(rows.map((r) => r.nro)) : new Set()
@@ -300,6 +331,66 @@ export function Importacion() {
             </p>
           </li>
         </ol>
+      </Card>
+
+      <Card
+        title="Zona de riesgo"
+        subtitle="Reinicio total de la base de datos"
+        right={<span className="chip bg-danger-100 text-danger-700 dark:bg-danger-900/40 dark:text-danger-300">⚠️ irreversible</span>}
+      >
+        <div className="flex flex-col gap-3 md:flex-row md:items-center">
+          <input
+            type="password"
+            inputMode="numeric"
+            placeholder="Clave de administración"
+            value={resetPin}
+            onChange={(e) => setResetPin(e.target.value)}
+            className="w-full rounded-lg border border-border-light bg-card-2-light px-3 py-2 text-sm text-ink-light outline-none transition focus:border-danger-400 dark:border-border-dark dark:bg-card-2-dark dark:text-ink-dark md:w-64"
+          />
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={resetBusy}
+              onClick={() => {
+                if (!resetPin.trim()) {
+                  setResetResult({ ok: false, message: 'Ingresá la clave de administración.' })
+                  return
+                }
+                if (!resetConfirm) {
+                  setResetConfirm(true)
+                  return
+                }
+                handleReset()
+              }}
+              className="rounded-lg bg-danger-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-danger-700 disabled:opacity-50"
+            >
+              {resetBusy ? 'Reiniciando…' : resetConfirm ? '¿Confirmar? Click de nuevo' : 'Limpiar base de datos'}
+            </button>
+            {resetConfirm && (
+              <button
+                type="button"
+                className="rounded-lg border border-border-light px-4 py-2 text-sm text-mut-light transition hover:bg-card-2-light dark:border-border-dark dark:text-mut-dark dark:hover:bg-card-2-dark"
+                onClick={() => setResetConfirm(false)}
+              >
+                Cancelar
+              </button>
+            )}
+          </div>
+        </div>
+        <p className="mt-3 text-xs text-mut-light dark:text-mut-dark">
+          Borra todos los comprobantes, clientes, vendedores, localidades, marcas y acciones de cobro, y deja la app vacía. {supabaseEnabled ? 'Se ejecuta en Supabase y en el almacenamiento local del navegador.' : 'Sin Supabase configurado: solo limpia el almacenamiento local.'}
+        </p>
+        {resetResult && (
+          <p
+            className={
+              resetResult.ok === false
+                ? 'mt-3 rounded-lg border border-danger-200 bg-danger-100/60 px-3 py-2 text-xs text-danger-700 dark:border-danger-900/50 dark:bg-danger-900/20 dark:text-danger-300'
+                : 'mt-3 rounded-lg border border-success-200 bg-success-100/60 px-3 py-2 text-xs text-success-700 dark:border-success-900/50 dark:bg-success-900/20 dark:text-success-300'
+            }
+          >
+            {resetResult.ok === false ? `⚠️ ${resetResult.message}` : `✅ ${resetResult.message}`}
+          </p>
+        )}
       </Card>
     </div>
   )

@@ -23,14 +23,14 @@ export function ImportScreen({ onImportFile }) {
     <div className="grid h-full place-items-center p-4">
       <div className="w-full max-w-lg">
         <div className="text-center">
-          <div className="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-primary-100 text-3xl dark:bg-primary-900/40">
+          <div className="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-primary-50 text-3xl dark:bg-primary-900/40">
             📂
           </div>
-          <h2 className="mt-4 text-xl font-bold text-ink-light dark:text-ink-dark">
+          <h2 className="mt-4 font-display text-xl font-semibold text-ink-light dark:text-ink-dark">
             Importar archivo GENVAL
           </h2>
           <p className="mt-1 text-sm text-mut-light dark:text-mut-dark">
-            Seleccioná o arrastrá tu archivo <span className="font-medium">GENVAL.TXT</span> (formato
+            Seleccioná o arrastrá tu archivo <span className="font-medium text-primary-700 dark:text-primary-300">GENVAL.TXT</span> (formato
             SICAR) para cargar la cartera real.
           </p>
         </div>

@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useData } from '../lib/data.jsx'
 import { useDebounce } from '../hooks/useCrm.js'
 import { Card } from '../components/ui/Card.jsx'
@@ -10,11 +11,26 @@ import { clientProfile } from '../lib/genval/metrics.js'
 import { AGING_BUCKETS } from '../lib/genval/schema.js'
 import { fmtMoney, fmtDate, fmtInt, cls } from '../lib/format.js'
 
+const ESTADO_TONE = { impago: 'red', parcial: 'amber', pagado: 'green', acreedor: 'indigo' }
+const ESTADO_LABEL = { impago: 'Impaga', parcial: 'Pago parcial', pagado: 'Pagada', acreedor: 'Acreedora' }
+
 export function AuditoriaClientes() {
   const { rows, refDate } = useData()
+  const [searchParams, setSearchParams] = useSearchParams()
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState(null)
   const debounced = useDebounce(query, 250)
+
+  const nroParam = searchParams.get('nro')
+
+  useEffect(() => {
+    if (!nroParam) {
+      setSelected(null)
+      return
+    }
+    const found = rows.find((r) => (r.nro || r.cliente).toString().toUpperCase() === nroParam.toUpperCase())
+    if (found) setSelected({ nro: found.nro, cliente: found.cliente, localidad: found.localidad, vendor: found.vendor })
+  }, [nroParam, rows])
 
   const clientes = useMemo(() => {
     const map = new Map()
@@ -58,7 +74,15 @@ export function AuditoriaClientes() {
   const selectClient = (row) => {
     setSelected(row)
     setQuery('')
+    setSearchParams({ nro: String(row.nro) }, { replace: true })
   }
+
+  const closeProfile = () => {
+    setSelected(null)
+    setSearchParams({}, { replace: true })
+  }
+
+  const pctBar = (v, total) => (total > 0 ? (v / total) * 100 : 0)
 
   return (
     <div className="space-y-4">
@@ -77,7 +101,7 @@ export function AuditoriaClientes() {
             />
           </div>
           {selected && (
-            <button type="button" className="btn-ghost" onClick={() => setSelected(null)}>
+            <button type="button" className="btn-ghost" onClick={closeProfile}>
               ✕ Cerrar perfil
             </button>
           )}
@@ -142,6 +166,7 @@ export function AuditoriaClientes() {
                 <h2 className="truncate text-lg font-bold">{profile.cliente}</h2>
                 <p className="text-xs text-mut-light dark:text-mut-dark">
                   Nro. <span className="font-mono">{profile.nro}</span> · {profile.localidad} · {profile.domicilio}
+                  {profile.cuit && <> · CUIT <span className="font-mono">{profile.cuit}</span></>}
                   {profile.vendor != null && ` · VEND ${profile.vendor}`}
                 </p>
               </div>
@@ -150,48 +175,93 @@ export function AuditoriaClientes() {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
+          <div className="grid grid-cols-2 gap-3 xl:grid-cols-6">
             <KpiCard label="Deuda Bruta" value={fmtMoney(profile.bruto)} icon="💼" tone="primary" />
             <KpiCard label="Neto Real" value={fmtMoney(profile.neto)} icon="🎯" tone="success" />
-            <KpiCard label="Saldos a Favor" value={fmtMoney(profile.acreedor)} icon="↩️" tone="warning" />
-            <KpiCard label="Mora Máxima" value={`${fmtInt(Math.round(profile.moraMax))} d`} icon="⏳" tone={profile.moraMax > 90 ? 'danger' : 'neutral'} />
-            <KpiCard label="Último Pago" value={profile.ultpag ? fmtDate(profile.ultpag) : '—'} icon="📅" tone="neutral" />
+            <KpiCard
+              label="% Cobrado"
+              value={fmtInt(profile.pctCobrado) + '%'}
+              icon="💵"
+              tone="neutral"
+              sub={`${fmtMoney(profile.cobrado)} de ${fmtMoney(profile.emitido)}`}
+            />
+            <KpiCard
+              label="Mora (desde vto.)"
+              value={`${fmtInt(Math.round(profile.moraMax))} d`}
+              icon="⏳"
+              tone={profile.moraMax > 90 ? 'danger' : 'neutral'}
+            />
+            <KpiCard
+              label="Antigüedad (desde venta)"
+              value={`${fmtInt(Math.round(profile.moraVentaMax))} d`}
+              icon="🕰️"
+              tone={profile.moraVentaMax > 120 ? 'danger' : 'neutral'}
+            />
+            <KpiCard
+              label="Último Pago"
+              value={profile.ultpag ? fmtDate(profile.ultpag) : 'Nunca'}
+              icon="📅"
+              tone="neutral"
+              sub={profile.diasSinPago != null ? `hace ${fmtInt(profile.diasSinPago)} d` : 'sin pagos registrados'}
+            />
           </div>
 
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
-            <Card title="Aging del Cliente">
+            <Card title="Aging del Cliente (desde vencimiento)">
               <div className="space-y-2.5">
                 {AGING_BUCKETS.map((b) => {
                   const v = profile.buckets[b.key] || 0
-                  const pct = profile.bruto > 0 ? (v / profile.bruto) * 100 : 0
+                  const pct = pctBar(v, profile.bruto)
                   return <StatBar key={b.key} label={b.label} value={fmtMoney(v)} pct={pct} color={b.color} />
                 })}
               </div>
             </Card>
 
-            <Card title="Deuda por Marca de Origen" className="xl:col-span-2">
-              <div className="space-y-3">
-                {profile.brands.length ? (
-                  profile.brands.map((b) => {
-                    const pct = profile.bruto > 0 ? (b.bruto / profile.bruto) * 100 : 0
-                    return (
-                      <StatBar
-                        key={b.brand}
-                        label={`${b.brand} · ${b.comprobantes} comprobantes`}
-                        value={fmtMoney(b.bruto)}
-                        pct={pct}
-                        color="#6366f1"
-                      />
-                    )
-                  })
-                ) : (
-                  <p className="text-sm text-mut-light dark:text-mut-dark">Sin deuda activa.</p>
-                )}
+            <Card title="Antigüedad desde la venta">
+              <div className="space-y-2.5">
+                {AGING_BUCKETS.map((b) => {
+                  const v = profile.bucketsVenta[b.key] || 0
+                  const pct = pctBar(v, profile.bruto)
+                  return <StatBar key={b.key} label={b.label} value={fmtMoney(v)} pct={pct} color={b.color} />
+                })}
               </div>
             </Card>
+
+            <div className="space-y-4">
+              <Card title="Deuda por Marca de Origen">
+                <div className="space-y-3">
+                  {profile.brands.length ? (
+                    profile.brands.map((b) => {
+                      const pct = pctBar(b.bruto, profile.bruto)
+                      return (
+                        <StatBar
+                          key={b.brand}
+                          label={`${b.brand} · ${b.comprobantes} comprobantes`}
+                          value={fmtMoney(b.bruto)}
+                          pct={pct}
+                          color="#21815F"
+                        />
+                      )
+                    })
+                  ) : (
+                    <p className="text-sm text-mut-light dark:text-mut-dark">Sin deuda activa.</p>
+                  )}
+                </div>
+              </Card>
+
+              <Card title="Estado de sus comprobantes">
+                <div className="flex flex-wrap gap-2">
+                  {Object.entries(profile.estados).map(([k, v]) => (
+                    <Badge key={k} tone={ESTADO_TONE[k]}>
+                      {ESTADO_LABEL[k]}: {fmtInt(v)}
+                    </Badge>
+                  ))}
+                </div>
+              </Card>
+            </div>
           </div>
 
-          <Card title={`Comprobantes asociados (${profile.cbts.length})`} subtitle="Facturas, pagos parciales y saldo exacto pendiente" bodyClassName="p-0">
+          <Card title={`Comprobantes asociados (${profile.cbts.length})`} subtitle="Emisión · vencimiento · pagos parciales · saldo · recargos" bodyClassName="p-0">
             <DataTable
               data={profile.cbts}
               pageSize={8}
@@ -212,14 +282,21 @@ export function AuditoriaClientes() {
                 { key: 'fecha', label: 'Emisión', sortable: true, render: (r) => fmtDate(r.fecha) },
                 { key: 'vecmto', label: 'Vencimiento', sortable: true, render: (r) => fmtDate(r.vecmto) },
                 {
-                  key: 'mora',
-                  label: 'Mora',
+                  key: 'moraVenta',
+                  label: 'Días desde venta',
                   sortable: true,
                   align: 'right',
-                  render: (r) => <span className="tabular-nums">{fmtInt(r.mora)} d</span>,
+                  render: (r) => <span className="tabular-nums text-mut-light dark:text-mut-dark">{fmtInt(r.moraVenta)} d</span>,
+                },
+                {
+                  key: 'mora',
+                  label: 'Mora vto.',
+                  sortable: true,
+                  align: 'right',
+                  render: (r) => <span className={cls('tabular-nums font-semibold', r.mora > 90 ? 'text-danger-500' : '')}>{fmtInt(r.mora)} d</span>,
                 },
                 { key: 'importe', label: 'Importe', sortable: true, align: 'right', render: (r) => <span className="tabular-nums">{fmtMoney(r.importe)}</span> },
-                { key: 'pagos', label: 'Pagos/Créditos', sortable: true, align: 'right', render: (r) => <span className="tabular-nums text-success-500">{fmtMoney(r.pagos)}</span> },
+                { key: 'pagos', label: 'Pagado', sortable: true, align: 'right', render: (r) => <span className="tabular-nums text-success-500">{fmtMoney(r.pagos)}</span> },
                 {
                   key: 'saldo',
                   label: 'Saldo',
@@ -231,7 +308,13 @@ export function AuditoriaClientes() {
                     </span>
                   ),
                 },
-                { key: 'fp', label: 'FP', render: (r) => <Badge tone="slate">{r.fp}</Badge> },
+                { key: 'recargo', label: 'Recargo', sortable: true, align: 'right', render: (r) => (r.recargo ? <span className="tabular-nums text-warning-500">{fmtMoney(r.recargo)}</span> : '—') },
+                {
+                  key: 'estado',
+                  label: 'Estado',
+                  sortable: true,
+                  render: (r) => <Badge tone={ESTADO_TONE[r.estado]}>{ESTADO_LABEL[r.estado]}</Badge>,
+                },
                 { key: 'ultpag', label: 'Últ. pago', render: (r) => (r.ultpag ? fmtDate(r.ultpag) : '—') },
               ]}
             />

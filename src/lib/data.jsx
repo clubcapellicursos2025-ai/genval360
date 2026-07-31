@@ -16,12 +16,12 @@ const DataContext = createContext(null)
 
 async function loadFromSupabase() {
   const { data, error } = await supabase
-    .from('comprobantes')
+    .from('genval_comprobantes')
     .select(
       `*,
-       cliente:clientes(nombre, localidad, domicilio),
-       brand:brands(code),
-       vendedor:vendedores(id)`
+       cliente:genval_clientes(nombre, localidad, domicilio),
+       brand:genval_brands(code),
+       vendedor:genval_vendedores(id)`
     )
     .order('fecha', { ascending: false })
     .limit(50000)

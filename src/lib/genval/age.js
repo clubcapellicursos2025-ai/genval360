@@ -15,6 +15,51 @@ export function moraOfRow(row, refDate) {
   return moraOf(row?.vecmto, refDate)
 }
 
+/**
+ * Dimensión 1 — días transcurridos DESDE LA VENTA (emisión): cuánto hace que se vendió.
+ */
+export function moraVentaOf(row, refDate) {
+  return dateDiffDays(row?.fecha, refDate)
+}
+
+/**
+ * Dimensión 2 — días de atraso DESDE EL VENCIMIENTO: si venció, > 0; si aún no venció, <= 0.
+ */
+export function moraVtoOf(row, refDate) {
+  return moraOf(row?.vecmto, refDate)
+}
+
+/**
+ * Días desde el último pago registrado (null si nunca pagó).
+ */
+export function diasSinPago(row, refDate) {
+  if (!row?.ultpag || !refDate) return null
+  return dateDiffDays(row.ultpag, refDate)
+}
+
+/**
+ * Porcentaje cobrado sobre el importe emitido (0..1). Maneja importe 0 y pagos parciales.
+ */
+export function pagadoPct(row) {
+  if (!row || !row.importe) return 0
+  return row.pagos / Math.abs(row.importe)
+}
+
+/**
+ * Estado de pago de un comprobante.
+ *  - 'acreedor'  saldo a favor (NC / anticipo)
+ *  - 'pagado'    pagos >= importe (saldo 0)
+ *  - 'parcial'   hubo pagos pero queda saldo pendiente
+ *  - 'impago'    nunca pagó (o pagos nulos)
+ */
+export function pagoEstado(row) {
+  if (!row) return 'impago'
+  if (row.saldo < -0.005) return 'acreedor'
+  if (row.importe > 0 && row.pagos >= row.importe - 0.005) return 'pagado'
+  if (row.pagos > 0.005) return 'parcial'
+  return 'impago'
+}
+
 export function bucketOf(mora) {
   const m = Math.round(mora || 0)
   if (m <= 0) return 'al_dia'

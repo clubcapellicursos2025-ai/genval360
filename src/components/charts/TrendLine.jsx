@@ -1,5 +1,6 @@
 import { ComposedChart, Line, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts'
 import { fmtCompact, fmtMoney, fmtDateShort } from '../../lib/format.js'
+import { CHART_COLORS } from '../../lib/genval/schema.js'
 
 function TrendTooltip({ active, payload, label }) {
   if (!active || !payload?.length) return null
@@ -47,9 +48,9 @@ export function TrendLine({ data, height = 260 }) {
         />
         <Tooltip content={<TrendTooltip />} cursor={{ fill: 'rgba(148,163,184,0.08)' }} />
         <Legend wrapperStyle={{ fontSize: 11 }} />
-        <Bar dataKey="emisiones" name="Emisiones" fill="#6366f1" radius={[3, 3, 0, 0]} />
-        <Bar dataKey="recuperos" name="Recuperos" fill="#10b981" radius={[3, 3, 0, 0]} />
-        <Line dataKey="saldo" name="Saldo neto" stroke="#f59e0b" strokeWidth={2.2} dot={{ r: 2 }} type="monotone" />
+        <Bar dataKey="emisiones" name="Emisiones" fill={CHART_COLORS.emisiones} radius={[3, 3, 0, 0]} />
+        <Bar dataKey="recuperos" name="Recuperos" fill={CHART_COLORS.recuperos} radius={[3, 3, 0, 0]} />
+        <Line dataKey="saldo" name="Saldo neto" stroke={CHART_COLORS.saldoNeto} strokeWidth={2.2} dot={{ r: 2 }} type="monotone" />
       </ComposedChart>
     </ResponsiveContainer>
   )
