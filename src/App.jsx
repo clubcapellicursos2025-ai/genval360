@@ -11,6 +11,7 @@ import { VendedoresAdmin } from './pages/VendedoresAdmin.jsx'
 import { ClientesAdmin } from './pages/ClientesAdmin.jsx'
 import { InfoVendedor } from './pages/InfoVendedor.jsx'
 import { Asociaciones } from './pages/Asociaciones.jsx'
+import { AprobacionPedidos } from './pages/AprobacionPedidos.jsx'
 
 export default function App() {
   return (
@@ -22,6 +23,7 @@ export default function App() {
         <Route path="/analytics" element={<AnalyticsGeolocalizacion />} />
         <Route path="/rankings" element={<RankingsRiesgo />} />
         <Route path="/reportes" element={<CentroReportes />} />
+        <Route path="/aprobacion-pedidos" element={<AprobacionPedidos />} />
         <Route path="/info-vendedor" element={<InfoVendedor />} />
         <Route path="/asociaciones" element={<Asociaciones />} />
         <Route path="/importacion" element={<Importacion />} />

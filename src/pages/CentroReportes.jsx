@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useData } from '../lib/data.jsx'
 import { Card } from '../components/ui/Card.jsx'
 import { Badge } from '../components/ui/Badge.jsx'
@@ -68,6 +69,7 @@ function exportCsv(rows, refDate) {
 
 export function CentroReportes() {
   const { rows, refDate, derived } = useData()
+  const navigate = useNavigate()
   const [vendorSel, setVendorSel] = useState('all')
   const [soloVencido, setSoloVencido] = useState(false)
   const [tab, setTab] = useState('plan')
@@ -148,6 +150,15 @@ export function CentroReportes() {
             <span className="text-sm">Solo saldo vencido</span>
           </label>
           <div className="ml-auto flex flex-wrap gap-2">
+            <button
+              type="button"
+              className="btn-ghost"
+              onClick={() =>
+                navigate(vendorSel === 'all' ? '/aprobacion-pedidos' : `/aprobacion-pedidos?vendedor=${vendorSel}`)
+              }
+            >
+              ✅ Aprobación de Pedidos
+            </button>
             <button type="button" className="btn-ghost" onClick={() => exportCsv(scoped, refDate)}>
               ⬇ CSV
             </button>

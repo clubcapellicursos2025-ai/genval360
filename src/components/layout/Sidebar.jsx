@@ -8,6 +8,14 @@ export const NAV_ITEMS = [
   { to: '/analytics', icon: '🗺️', label: 'Analytics & Geolocalización', section: 'Endeudamiento por localidades', group: 'Tablero' },
   { to: '/rankings', icon: '📈', label: 'Rankings de Riesgo', section: 'Top deudores y cuentas acreedoras', group: 'Tablero' },
   { to: '/reportes', icon: '🖨️', label: 'Centro de Reportes', section: 'Hojas de ruta y exportación', group: 'Tablero' },
+  {
+    to: '/aprobacion-pedidos',
+    icon: '✅',
+    label: 'Análisis de Deuda por Mora en Cheques',
+    section: '🆕 Nueva funcionalidad · mora en cheques',
+    badge: 'NUEVO',
+    group: 'Tablero',
+  },
   { to: '/info-vendedor', icon: '📋', label: 'Info por Vendedor', section: 'Deudas · cuadros · reportes dinámicos', group: 'Comercial' },
   { to: '/asociaciones', icon: '🔗', label: 'Asociaciones', section: 'Cliente ↔ Vendedor · facturas', group: 'Comercial' },
   { to: '/importacion', icon: '📂', label: 'Importación', section: 'GENVAL · vendedores · clientes', group: 'Administración' },
@@ -81,6 +89,11 @@ export function Sidebar({ open, onClose }) {
                           {item.section}
                         </span>
                       </span>
+                      {item.badge && (
+                        <span className="chip shrink-0 bg-accent-100 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-accent-700 dark:bg-accent-400/20 dark:text-accent-300">
+                          {item.badge}
+                        </span>
+                      )}
                     </>
                   )}
                 </NavLink>

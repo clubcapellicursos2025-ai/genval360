@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useSearchParams, useNavigate } from 'react-router-dom'
 import { useData } from '../lib/data.jsx'
 import { useDebounce } from '../hooks/useCrm.js'
 import { Card } from '../components/ui/Card.jsx'
@@ -17,6 +17,7 @@ const ESTADO_LABEL = { impago: 'Impaga', parcial: 'Pago parcial', pagado: 'Pagad
 export function AuditoriaClientes() {
   const { rows, refDate } = useData()
   const [searchParams, setSearchParams] = useSearchParams()
+  const navigate = useNavigate()
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState(null)
   const debounced = useDebounce(query, 250)
@@ -170,6 +171,13 @@ export function AuditoriaClientes() {
                   {profile.vendor != null && ` · VEND ${profile.vendor}`}
                 </p>
               </div>
+              <button
+                type="button"
+                className="btn-ghost"
+                onClick={() => navigate(`/aprobacion-pedidos?nro=${encodeURIComponent(profile.nro)}`)}
+              >
+                ✅ Evaluar pedido
+              </button>
               <RiskBadge risk={profile.riesgo} />
               {profile.creditor && <Badge tone="indigo">NC / Anticipo pendiente de imputación</Badge>}
             </div>

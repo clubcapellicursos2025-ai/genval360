@@ -673,3 +673,406 @@ export function buildVencidoPorVencerPdf({ rows, refDate, seg = null, fechaRepor
   const safe = fechaReporte || refDate
   doc.save(`Vencido_vs_Por_Vencer_${safe}.pdf`)
 }
+
+const COLORES_MORA = {
+  no_vencido: [46, 158, 111],
+  s1: [62, 207, 142],
+  s2: [201, 166, 0],
+  s3: [217, 122, 6],
+  s4: [207, 58, 84],
+}
+
+const hexA = (rgb) => `#${rgb.map((v) => v.toString(16).padStart(2, '0')).join('')}`
+
+/** Dibuja un donut (gráfico de torta con centro hueco) en el PDF. */
+function dibujarDonut(doc, cx, cy, radioExt, radioInt, datos) {
+  const total = datos.reduce((a, d) => a + d.valor, 0)
+  if (total <= 0) {
+    doc.setFillColor(226, 232, 240)
+    doc.circle(cx, cy, radioExt, 'F')
+    doc.setFillColor(255, 255, 255)
+    doc.circle(cx, cy, radioInt, 'F')
+    return
+  }
+
+  const PASOS = 28
+  let inicio = -90 // 0° = arriba, avanzamos en sentido horario
+  for (const d of datos) {
+    if (d.valor <= 0) continue
+    const fin = inicio + (d.valor / total) * 360
+    doc.setFillColor(...d.color)
+    // Arco externo
+    for (let i = 0; i <= PASOS; i += 1) {
+      const ang = ((inicio + (fin - inicio) * (i / PASOS)) * Math.PI) / 180
+      const x = cx + radioExt * Math.cos(ang)
+      const y = cy + radioExt * Math.sin(ang)
+      if (i === 0) doc.moveTo(x, y)
+      else doc.lineTo(x, y)
+    }
+    // Arco interno en sentido inverso
+    for (let i = PASOS; i >= 0; i -= 1) {
+      const ang = ((inicio + (fin - inicio) * (i / PASOS)) * Math.PI) / 180
+      const x = cx + radioInt * Math.cos(ang)
+      const y = cy + radioInt * Math.sin(ang)
+      doc.lineTo(x, y)
+    }
+    doc.close()
+    doc.fill()
+    inicio = fin
+  }
+  // Centro hueco
+  doc.setFillColor(255, 255, 255)
+  doc.circle(cx, cy, radioInt, 'F')
+}
+
+/** Encabezado corporativo reutilizable para el informe de análisis de deuda. */
+function headerAnalisis(doc, pageW, margin, ev, fecha, resultado) {
+  const W = pageW
+  doc.setFillColor(11, 16, 32)
+  doc.rect(0, 0, W, 34, 'F')
+  doc.setFillColor(33, 129, 95)
+  doc.rect(0, 34, W, 1.6, 'F')
+  doc.setFillColor(180, 216, 23)
+  doc.rect(W - 46, 0, 46, 34, 'F')
+
+  doc.setTextColor(255, 255, 255)
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(17)
+  doc.text('GENVAL 360°', margin, 13)
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(8.5)
+  doc.setTextColor(199, 210, 254)
+  doc.text('CRM & Audit Dashboard  ·  Análisis de Deuda por Mora en Cheques', margin, 19)
+  doc.setFontSize(7.5)
+  doc.setTextColor(155, 174, 164)
+  doc.text(`Corte: ${fmtDate(fecha)}  ·  Cliente Nro. ${ev.nro}`, margin, 27)
+
+  // Sello de resultado en la franja lateral
+  const sellos = {
+    cumple: { texto: 'CUMPLE', bg: [22, 163, 74] },
+    no_cumple: { texto: 'NO\nCUMPLE', bg: [207, 58, 84] },
+    sin_deuda_vencida: { texto: 'SIN DEUDA\nVENCIDA', bg: [71, 85, 105] },
+  }
+  const sello = sellos[resultado] || sellos.sin_deuda_vencida
+  doc.setFillColor(...sello.bg)
+  doc.roundedRect(W - 43, 8, 40, 18, 2, 2, 'F')
+  doc.setTextColor(255, 255, 255)
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(8)
+  const lineas = sello.texto.split('\n')
+  lineas.forEach((l, i) => doc.text(l, W - 23, 14.5 + i * 4.5, { align: 'center' }))
+}
+
+function pieAnalisis(doc, pageW, margin, fecha, pagina, totalPaginas) {
+  const y = 287
+  doc.setDrawColor(217, 226, 220)
+  doc.line(margin, y, pageW - margin, y)
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(6.8)
+  doc.setTextColor(148, 163, 184)
+  doc.text('GENVAL 360° · Informativo · La exigencia se aplica sobre saldos pendientes por segmento.', margin, y + 4)
+  doc.text(`Pág. ${pagina}/${totalPaginas}`, pageW - margin, y + 4, { align: 'right' })
+}
+
+/**
+ * Análisis de Deuda por Mora en Cheques — informe individual rediseñado.
+ * Diseño corporativo: KPIs, donut de composición, barras de cumplimiento,
+ * tablas con semáforo y detalle de cheques con paginación controlada.
+ */
+export function buildAnalisisDeudaMoraPdf({ evaluacion, refDate, fechaReporte = null }) {
+  const ev = evaluacion
+  if (!ev) return
+
+  const doc = new jsPDF({ unit: 'mm', format: 'a4' })
+  const pageW = doc.internal.pageSize.getWidth()
+  const pageH = doc.internal.pageSize.getHeight()
+  const margin = 14
+  const ancho = pageW - margin * 2
+  const fecha = refDate || fechaReporte
+
+  headerAnalisis(doc, pageW, margin, ev, fecha, ev.resultado)
+
+  // ---------- Identidad del cliente ----------
+  let y = 44
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(14)
+  doc.setTextColor(16, 31, 26)
+  doc.text(ev.cliente || 'CLIENTE', margin, y)
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(8.5)
+  doc.setTextColor(92, 110, 102)
+  const ids = [`Nro. cuenta / orden: ${ev.nro}`]
+  if (ev.cuit) ids.push(`CUIT/DNI: ${ev.cuit}`)
+  if (ev.localidad) ids.push(ev.localidad)
+  if (ev.vendor != null) ids.push(`VEND ${ev.vendor}`)
+  doc.text(ids.join('   ·   '), margin, y + 5)
+
+  // ---------- KPI cards ----------
+  y = 56
+  const kpis = [
+    { label: 'DEUDA TOTAL PENDIENTE', valor: fmtMoney(ev.resumen.deudaTotal), color: [33, 129, 95], icono: '▣' },
+    { label: 'DEUDA VENCIDA', valor: fmtMoney(ev.resumen.deudaVencida), color: [207, 58, 84], icono: '◷' },
+    { label: 'CHEQUES NO VENCIDOS', valor: fmtInt(ev.resumen.cantNoVencidos), sub: fmtMoney(ev.resumen.deudaNoVencida), color: [180, 145, 15], icono: '◷' },
+    { label: 'TOTAL DE CHEQUES', valor: fmtInt(ev.resumen.totalCheques), color: [71, 85, 105], icono: '≡' },
+  ]
+  const gap = 3
+  const kw = (ancho - gap * 3) / 4
+  kpis.forEach((k, i) => {
+    const x = margin + i * (kw + gap)
+    doc.setFillColor(243, 246, 243)
+    doc.setDrawColor(217, 226, 220)
+    doc.roundedRect(x, y, kw, 26, 2, 2, 'FD')
+    doc.setFillColor(...k.color)
+    doc.roundedRect(x, y, kw, 1.5, 0.8, 0.8, 'F')
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(6.6)
+    doc.setTextColor(92, 110, 102)
+    doc.text(k.label, x + 3, y + 6)
+    doc.setFontSize(k.valor.length > 10 ? 9 : 10)
+    doc.setTextColor(...k.color)
+    doc.text(String(k.valor), x + 3, y + 15)
+    if (k.sub) {
+      doc.setFont('helvetica', 'normal')
+      doc.setFontSize(6.5)
+      doc.setTextColor(92, 110, 102)
+      doc.text(k.sub, x + 3, y + 21)
+    }
+  })
+
+  // ---------- Gráfico de torta + leyenda ----------
+  y = 88
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(11)
+  doc.setTextColor(16, 31, 26)
+  doc.text('Composición de la deuda por segmento', margin, y)
+
+  const datosTorta = ev.segmentos
+    .filter((s) => s.deuda > 0)
+    .map((s) => ({
+      valor: s.deuda,
+      color: COLORES_MORA[s.key] || [148, 163, 184],
+      label: s.label,
+      pct: ev.resumen.deudaTotal > 0 ? (s.deuda / ev.resumen.deudaTotal) * 100 : 0,
+    }))
+
+  const centroX = margin + 34
+  const centroY = y + 33
+  dibujarDonut(doc, centroX, centroY, 24, 13, datosTorta)
+
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(8)
+  doc.setTextColor(16, 31, 26)
+  doc.text(fmtMoney(ev.resumen.deudaTotal), centroX, centroY - 1, { align: 'center' })
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(6.5)
+  doc.setTextColor(92, 110, 102)
+  doc.text('deuda total', centroX, centroY + 4, { align: 'center' })
+
+  const lx = margin + 68
+  const ly = y + 8
+  datosTorta.forEach((d, i) => {
+    const rowY = ly + i * 9
+    doc.setFillColor(...d.color)
+    doc.roundedRect(lx, rowY - 3, 3.5, 3.5, 0.6, 0.6, 'F')
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(8)
+    doc.setTextColor(30, 41, 59)
+    doc.text(d.label, lx + 6, rowY)
+    doc.setFont('helvetica', 'bold')
+    doc.text(fmtMoney(d.valor), lx + 55, rowY, { align: 'right' })
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(7)
+    doc.setTextColor(92, 110, 102)
+    doc.text(`${d.pct.toLocaleString('es-AR', { maximumFractionDigits: 1 })} %`, lx + 78, rowY, { align: 'right' })
+  })
+
+  y = centroY + 30
+
+  // ---------- Barras de cumplimiento por segmento ----------
+  if (y > pageH - 70) {
+    doc.addPage()
+    y = 16
+  }
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(11)
+  doc.setTextColor(16, 31, 26)
+  doc.text('Cumplimiento por segmento', margin, y)
+  y += 4
+
+  const barX = margin + 38
+  const barW = ancho - 38 - 26
+  ev.segmentos
+    .filter((s) => s.esVencido && s.cantidad > 0)
+    .forEach((s) => {
+      const rowY = y
+      const color = COLORES_MORA[s.key] || [148, 163, 184]
+      doc.setFont('helvetica', 'normal')
+      doc.setFontSize(7.5)
+      doc.setTextColor(30, 41, 59)
+      doc.text(s.label, margin, rowY + 2)
+      doc.setFontSize(6.5)
+      doc.setTextColor(92, 110, 102)
+      doc.text(`${s.cantidad} cheq. · exige ${s.minPct} %`, margin, rowY + 6)
+
+      // Fondo de la barra (nivel exigido) y progreso (cancelado computable)
+      doc.setFillColor(226, 232, 240)
+      doc.roundedRect(barX, rowY, barW, 4, 1, 1, 'F')
+      const denom = Math.max(s.minimo, s.cancelado, 1)
+      const progreso = Math.min(1, s.cancelado / denom)
+      if (progreso > 0) {
+        doc.setFillColor(...(s.cumple ? [46, 158, 111] : color))
+        doc.roundedRect(barX, rowY, barW * progreso, 4, 1, 1, 'F')
+      }
+      // Marca del mínimo exigible
+      const marcaX = barX + barW * Math.min(1, s.minimo / denom)
+      doc.setDrawColor(11, 16, 32)
+      doc.setLineWidth(0.5)
+      doc.line(marcaX, rowY - 1, marcaX, rowY + 5)
+
+      doc.setFont('helvetica', 'bold')
+      doc.setFontSize(7)
+      doc.setTextColor(...(s.cumple ? [22, 163, 74] : [207, 58, 84]))
+      doc.text(s.cumple ? 'CUMPLE' : 'FALTA', pageW - margin, rowY + 3, { align: 'right' })
+      doc.setFont('helvetica', 'normal')
+      doc.setFontSize(6.5)
+      doc.setTextColor(92, 110, 102)
+      doc.text(
+        `${fmtMoney(s.cancelado)} / ${fmtMoney(s.minimo)}   ·   dif. ${fmtMoney(s.diferencia)}`,
+        barX,
+        rowY + 9
+      )
+      y = rowY + 15
+    })
+
+  // ---------- Motivos de incumplimiento ----------
+  if (ev.motivos && ev.motivos.length) {
+    if (y > pageH - 55) {
+      doc.addPage()
+      y = 16
+    }
+    doc.setFillColor(251, 237, 240)
+    doc.setDrawColor(207, 58, 84)
+    doc.roundedRect(margin, y, ancho, 8 + ev.motivos.length * 5, 2, 2, 'FD')
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(8.5)
+    doc.setTextColor(176, 42, 67)
+    doc.text('INCUMPLIMIENTOS DETECTADOS', margin + 3, y + 5)
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(7.5)
+    doc.setTextColor(153, 34, 58)
+    ev.motivos.forEach((m, i) => doc.text(`• ${m}`, margin + 3, y + 10 + i * 5))
+    y += 12 + ev.motivos.length * 5
+  }
+
+  // ---------- Tabla de segmentos ----------
+  if (y > pageH - 48) {
+    doc.addPage()
+    y = 16
+  }
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(10)
+  doc.setTextColor(16, 31, 26)
+  doc.text('Clasificación por antigüedad de mora', margin, y)
+
+  autoTable(doc, {
+    startY: y + 3,
+    margin: { left: margin, right: margin },
+    head: [['Segmento', 'Cheq.', 'Deuda acumulada', '% exig.', 'Mínimo exigido', 'Cancelado', 'Diferencia', 'Estado']],
+    body: ev.segmentos.map((s) => [
+      s.label,
+      fmtInt(s.cantidad),
+      fmtMoney(s.deuda),
+      s.esVencido ? `${s.minPct} %` : '—',
+      s.esVencido ? fmtMoney(s.minimo) : '—',
+      s.esVencido ? fmtMoney(s.cancelado) : '—',
+      s.esVencido ? fmtMoney(s.diferencia) : '—',
+      s.esVencido ? (s.cumple ? 'Cumple' : 'No cumple') : 'Separado',
+    ]),
+    theme: 'grid',
+    headStyles: { fillColor: [11, 16, 32], textColor: [255, 255, 255], fontSize: 7.5, halign: 'center' },
+    bodyStyles: { fontSize: 7.3, cellPadding: 1.6 },
+    alternateRowStyles: { fillColor: [243, 246, 243] },
+    styles: { lineColor: [217, 226, 220], lineWidth: 0.1 },
+    columnStyles: {
+      1: { halign: 'right' },
+      2: { halign: 'right', fontStyle: 'bold' },
+      3: { halign: 'right' },
+      4: { halign: 'right' },
+      5: { halign: 'right' },
+      6: { halign: 'right', fontStyle: 'bold' },
+      7: { halign: 'center' },
+    },
+    didParseCell: (data) => {
+      if (data.section === 'body' && data.column.index === 7) {
+        const v = String(data.cell.raw)
+        if (v === 'No cumple') data.cell.styles.textColor = [176, 42, 67]
+        if (v === 'Cumple') data.cell.styles.textColor = [22, 163, 74]
+        if (v === 'Separado') data.cell.styles.textColor = [148, 163, 184]
+        data.cell.styles.fontStyle = 'bold'
+      }
+      if (data.section === 'body' && data.column.index === 0) {
+        const s = ev.segmentos[data.row.index]
+        if (s) data.cell.styles.textColor = COLORES_MORA[s.key] || [30, 41, 59]
+      }
+    },
+  })
+
+  // ---------- Detalle de cheques ----------
+  doc.addPage()
+  let dy = 16
+  // El detalle siempre arranca en hoja nueva para no fragmentar la tabla.
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(12)
+  doc.setTextColor(16, 31, 26)
+  doc.text('Detalle de cheques', margin, dy)
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(7.5)
+  doc.setTextColor(92, 110, 102)
+  doc.text('Trazabilidad de cada cheque: orden de compra, vencimiento, días de mora y saldo pendiente', margin, dy + 4.5)
+
+  autoTable(doc, {
+    startY: dy + 7,
+    margin: { left: margin, right: margin, bottom: 20 },
+    head: [['Nº cheque', 'Orden', 'Emisión', 'Venc.', 'Mora', 'Importe', 'Cancelado', 'Saldo pend.', 'Segmento', 'Estado']],
+    body: ev.cheques.map((c) => [
+      c.cbt || '—',
+      c.orden,
+      fmtDate(c.fecha),
+      fmtDate(c.vecmto),
+      `${fmtInt(c.diasMora)} d`,
+      fmtMoney(c.importe),
+      fmtMoney(c.pagos),
+      fmtMoney(c.saldo),
+      c.segmentoLabel,
+      c.estado,
+    ]),
+    theme: 'striped',
+    headStyles: { fillColor: [33, 129, 95], textColor: [255, 255, 255], fontSize: 7, halign: 'center' },
+    bodyStyles: { fontSize: 7, cellPadding: 1.4 },
+    alternateRowStyles: { fillColor: [243, 246, 243] },
+    styles: { lineColor: [217, 226, 220], lineWidth: 0.1 },
+    columnStyles: {
+      4: { halign: 'right' },
+      5: { halign: 'right' },
+      6: { halign: 'right' },
+      7: { halign: 'right', fontStyle: 'bold' },
+      9: { halign: 'center' },
+    },
+    didParseCell: (data) => {
+      if (data.section === 'body') {
+        const c = ev.cheques[data.row.index]
+        if (data.column.index === 4 && c && c.diasMora > 60) data.cell.styles.textColor = [207, 58, 84]
+        if (data.column.index === 7) data.cell.styles.textColor = [176, 42, 67]
+        if (data.column.index === 8 && c) data.cell.styles.textColor = COLORES_MORA[c.segmento] || [30, 41, 59]
+      }
+    },
+  })
+
+  const paginas = doc.internal.getNumberOfPages()
+  for (let p = 1; p <= paginas; p += 1) {
+    doc.setPage(p)
+    pieAnalisis(doc, pageW, margin, fecha, p, paginas)
+  }
+
+  doc.save(`Analisis_Deuda_${ev.nro}_${fecha}.pdf`)
+}
